@@ -1,0 +1,27 @@
+{
+  "name": "agent-rookie",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "bun run build:core && bun run build:server && bun run build:cli && bun run build:web",
+    "build:core": "cd packages/core && bun run build",
+    "build:server": "cd packages/server && bun run build",
+    "build:cli": "cd packages/cli && bun run build",
+    "build:web": "cd packages/web && bun run build",
+    "dev": "bun run --parallel dev:*",
+    "dev:server": "cd packages/server && bun run dev",
+    "dev:cli": "cd packages/cli && bun run dev",
+    "dev:web": "cd packages/web && bun run dev",
+    "clean": "rm -rf packages/*/dist packages/*/node_modules node_modules",
+    "lint": "prettier --check \"packages/*/src/**/*.{ts,tsx}\"",
+    "format": "prettier --write \"packages/*/src/**/*.{ts,tsx}\""
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.5",
+    "typescript": "^5.7.3",
+    "prettier": "^3.4.2"
+  }
+}
