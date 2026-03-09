@@ -11,7 +11,7 @@ export const createReadTool = (context: ToolContext): AgentTool => ({
   parameters: Type.Object({
     path: Type.String({ description: 'File path to read' }),
   }),
-  execute: async (toolCallId, params, signal) => {
+  execute: async (toolCallId, params: any, signal) => {
     const filePath = resolve(context.cwd, params.path);
 
     if (!existsSync(filePath)) {

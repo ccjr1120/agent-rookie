@@ -12,7 +12,7 @@ export const createWriteTool = (context: ToolContext): AgentTool => ({
     path: Type.String({ description: 'File path to write' }),
     content: Type.String({ description: 'Content to write' }),
   }),
-  execute: async (toolCallId, params, signal) => {
+  execute: async (toolCallId, params: any, signal) => {
     const filePath = resolve(context.cwd, params.path);
 
     const dir = dirname(filePath);

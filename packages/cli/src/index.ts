@@ -46,7 +46,7 @@ program
     if (!sessionId) {
       if (options.continue) {
         const response = await fetch(`${serverUrl}/api/sessions`);
-        const sessions = await response.json();
+        const sessions = (await response.json()) as any[];
         if (sessions.length > 0) {
           sessionId = sessions[0].id;
         }
@@ -58,7 +58,7 @@ program
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({}),
         });
-        const session = await response.json();
+        const session = (await response.json()) as any;
         sessionId = session.id;
       }
     }

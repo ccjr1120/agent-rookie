@@ -72,11 +72,15 @@ app.get('/api/models', async (c) => {
 app.get(
   '/ws/:sessionId',
   upgradeWebSocket((c) => {
-    const sessionId = c.req.param('sessionId');
+    const sessionId = c.req.param('sessionId') ?? '';
     let connection: any = null;
 
     return {
       onOpen: async (evt, ws) => {
+        if (!ws.raw) {
+          logger.error('WebSocket raw connection is undefined');
+          return;
+        }
         connection = wsManager.register(sessionId, ws.raw);
         logger.info(`WebSocket opened for session ${sessionId}`);
 
@@ -90,7 +94,7 @@ app.get(
               provider: agent.state.model.provider,
               model: agent.state.model.id,
               thinkingLevel: agent.state.thinkingLevel,
-              enabledTools: agent.state.tools.map((t) => t.name),
+              enabledTools: agent.state.tools.map((t: any) => t.name),
             },
           };
 
@@ -151,21 +155,24 @@ app.get(
       },
 
       onError: (evt, ws) => {
-        logger.error('WebSocket error:', evt);
+        logger.error({ error: evt }, 'WebSocket error');
       },
     };
   })
 );
 
 const port = configManager.get().server.port;
+const hostname = '0.0.0.0'; // 允许外部访问
 
 const server = serve(
   {
     fetch: app.fetch,
     port,
+    hostname,
   },
   (info) => {
-    logger.info(`Server running on http://localhost:${info.port}`);
+    logger.info(`Server running on http://${hostname}:${info.port}`);
+    logger.info(`Local access: http://localhost:${info.port}`);
   }
 );
 

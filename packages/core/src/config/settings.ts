@@ -21,6 +21,7 @@ const DEFAULT_CONFIG: AppConfig = {
     temperature: 0.7,
     maxTokens: 4096,
     enabledTools: ['read', 'write', 'bash'],
+    baseUrl: undefined, // 可选的自定义 API 端点
   },
   apiKeys: {},
   session: {

@@ -36,7 +36,12 @@ export interface RookieAgent {
 export const createRookieAgent = (initialConfig: AgentConfig): RookieAgent => {
   let config = { ...initialConfig };
 
-  const model = getModel(config.provider, config.model);
+  const model = getModel(config.provider as any, config.model as any);
+
+  // 如果配置了自定义 baseUrl，覆盖默认值
+  if (config.baseUrl) {
+    model.baseUrl = config.baseUrl;
+  }
 
   const agent = new Agent({
     initialState: {
@@ -75,7 +80,11 @@ export const createRookieAgent = (initialConfig: AgentConfig): RookieAgent => {
     },
 
     setModel: (provider: string, model: string) => {
-      const newModel = getModel(provider, model);
+      const newModel = getModel(provider as any, model as any);
+      // 如果配置了自定义 baseUrl，覆盖默认值
+      if (config.baseUrl) {
+        newModel.baseUrl = config.baseUrl;
+      }
       agent.setModel(newModel);
       config.provider = provider;
       config.model = model;

@@ -13,7 +13,7 @@ export const createBashTool = (context: ToolContext): AgentTool => ({
   parameters: Type.Object({
     command: Type.String({ description: 'Command to execute' }),
   }),
-  execute: async (toolCallId, params, signal) => {
+  execute: async (toolCallId, params: any, signal) => {
     try {
       const { stdout, stderr } = await execAsync(params.command, {
         cwd: context.cwd,
