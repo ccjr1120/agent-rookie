@@ -1,4 +1,10 @@
-import { RookieAgent, SessionManager, type SessionData } from '@agent-rookie/core';
+import {
+  createRookieAgent,
+  createSessionManager,
+  type RookieAgent,
+  type SessionManager,
+  type SessionData,
+} from '@agent-rookie/core';
 
 interface AgentInstance {
   agent: RookieAgent;
@@ -6,101 +12,108 @@ interface AgentInstance {
   lastActivity: number;
 }
 
-export class AgentManager {
-  private agents = new Map<string, AgentInstance>();
-  private sessionManager: SessionManager;
-  private cleanupInterval: NodeJS.Timeout;
+// Public API type
+export interface AgentManager {
+  getOrCreateAgent: (sessionId: string) => Promise<RookieAgent>;
+  saveSession: (sessionId: string) => Promise<void>;
+  cleanup: (sessionId: string) => Promise<void>;
+  shutdown: () => Promise<void>;
+  getSessionManager: () => SessionManager;
+}
 
-  constructor() {
-    this.sessionManager = new SessionManager();
+// Factory function
+export const createAgentManager = (): AgentManager => {
+  const agents = new Map<string, AgentInstance>();
+  const sessionManager = createSessionManager();
 
-    this.cleanupInterval = setInterval(() => {
-      this.cleanupInactiveAgents();
-    }, 60000);
-  }
-
-  async getOrCreateAgent(sessionId: string): Promise<RookieAgent> {
-    let instance = this.agents.get(sessionId);
-
-    if (!instance) {
-      const session = await this.sessionManager.load(sessionId);
-
-      const agent = new RookieAgent(session.config);
-      agent.replaceMessages(session.messages);
-
-      instance = {
-        agent,
-        sessionId,
-        lastActivity: Date.now(),
-      };
-
-      this.agents.set(sessionId, instance);
-    }
-
-    instance.lastActivity = Date.now();
-
-    return instance.agent;
-  }
-
-  async saveSession(sessionId: string): Promise<void> {
-    const instance = this.agents.get(sessionId);
-    if (!instance) return;
-
-    const session: SessionData = {
-      id: sessionId,
-      name: await this.sessionManager.getSessionName(sessionId),
-      messages: instance.agent.state.messages,
-      config: {
-        provider: instance.agent.state.model.provider,
-        model: instance.agent.state.model.id,
-        systemPrompt: instance.agent.state.systemPrompt,
-        thinkingLevel: instance.agent.state.thinkingLevel,
-        enabledTools: instance.agent.state.tools.map((t) => t.name),
-      },
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-    };
-
-    await this.sessionManager.save(session);
-  }
-
-  async cleanup(sessionId: string): Promise<void> {
-    const instance = this.agents.get(sessionId);
-    if (!instance) return;
-
-    await this.saveSession(sessionId);
-
-    instance.agent.abort();
-
-    this.agents.delete(sessionId);
-  }
-
-  private cleanupInactiveAgents(): void {
+  const cleanupInactiveAgents = (): void => {
     const now = Date.now();
     const timeout = 5 * 60 * 1000;
 
-    for (const [sessionId, instance] of this.agents.entries()) {
+    for (const [sessionId, instance] of agents.entries()) {
       if (now - instance.lastActivity > timeout) {
         console.log(`Cleaning up inactive session: ${sessionId}`);
-        this.cleanup(sessionId);
+        manager.cleanup(sessionId);
       }
     }
-  }
+  };
 
-  async shutdown(): Promise<void> {
-    clearInterval(this.cleanupInterval);
+  const cleanupInterval = setInterval(() => {
+    cleanupInactiveAgents();
+  }, 60000);
 
-    const savePromises = Array.from(this.agents.keys()).map((sessionId) =>
-      this.saveSession(sessionId)
-    );
-    await Promise.all(savePromises);
+  const manager: AgentManager = {
+    getOrCreateAgent: async (sessionId: string) => {
+      let instance = agents.get(sessionId);
 
-    for (const [sessionId] of this.agents) {
-      await this.cleanup(sessionId);
-    }
-  }
+      if (!instance) {
+        const session = await sessionManager.load(sessionId);
 
-  getSessionManager(): SessionManager {
-    return this.sessionManager;
-  }
-}
+        const agent = createRookieAgent(session.config);
+        agent.replaceMessages(session.messages);
+
+        instance = {
+          agent,
+          sessionId,
+          lastActivity: Date.now(),
+        };
+
+        agents.set(sessionId, instance);
+      }
+
+      instance.lastActivity = Date.now();
+
+      return instance.agent;
+    },
+
+    saveSession: async (sessionId: string) => {
+      const instance = agents.get(sessionId);
+      if (!instance) return;
+
+      const session: SessionData = {
+        id: sessionId,
+        name: await sessionManager.getSessionName(sessionId),
+        messages: instance.agent.state.messages,
+        config: {
+          provider: instance.agent.state.model.provider,
+          model: instance.agent.state.model.id,
+          systemPrompt: instance.agent.state.systemPrompt,
+          thinkingLevel: instance.agent.state.thinkingLevel,
+          enabledTools: instance.agent.state.tools.map((t: any) => t.name),
+        },
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      };
+
+      await sessionManager.save(session);
+    },
+
+    cleanup: async (sessionId: string) => {
+      const instance = agents.get(sessionId);
+      if (!instance) return;
+
+      await manager.saveSession(sessionId);
+
+      instance.agent.abort();
+
+      agents.delete(sessionId);
+    },
+
+    shutdown: async () => {
+      clearInterval(cleanupInterval);
+
+      const savePromises = Array.from(agents.keys()).map((sessionId) =>
+        manager.saveSession(sessionId)
+      );
+      await Promise.all(savePromises);
+
+      for (const [sessionId] of agents) {
+        await manager.cleanup(sessionId);
+      }
+    },
+
+    getSessionManager: () => sessionManager,
+  };
+
+  return manager;
+};

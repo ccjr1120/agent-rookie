@@ -1,96 +1,112 @@
 import type { WebSocket } from 'ws';
 import type { ServerMessage } from './types.js';
 
-interface Connection {
+export interface Connection {
   ws: WebSocket;
   sessionId: string;
   connectedAt: number;
 }
 
-export class WebSocketManager {
-  private connections = new Map<string, Set<Connection>>();
+// Public API type
+export interface WebSocketManager {
+  register: (sessionId: string, ws: WebSocket) => Connection;
+  unregister: (sessionId: string, connection: Connection) => void;
+  broadcast: (sessionId: string, event: ServerMessage) => void;
+  hasConnections: (sessionId: string) => boolean;
+  getConnectionCount: (sessionId: string) => number;
+  getActiveSessions: () => string[];
+  closeAll: () => void;
+}
 
-  register(sessionId: string, ws: WebSocket): Connection {
-    if (!this.connections.has(sessionId)) {
-      this.connections.set(sessionId, new Set());
-    }
+// Factory function
+export const createWebSocketManager = (): WebSocketManager => {
+  const connections = new Map<string, Set<Connection>>();
 
-    const connection: Connection = {
-      ws,
-      sessionId,
-      connectedAt: Date.now(),
-    };
-
-    this.connections.get(sessionId)!.add(connection);
-
-    console.log(
-      `Client connected to session ${sessionId}, total connections: ${this.getConnectionCount(sessionId)}`
-    );
-
-    return connection;
-  }
-
-  unregister(sessionId: string, connection: Connection): void {
-    const clients = this.connections.get(sessionId);
-    if (clients) {
-      clients.delete(connection);
-
-      if (clients.size === 0) {
-        this.connections.delete(sessionId);
+  const manager: WebSocketManager = {
+    register: (sessionId: string, ws: WebSocket) => {
+      if (!connections.has(sessionId)) {
+        connections.set(sessionId, new Set());
       }
+
+      const connection: Connection = {
+        ws,
+        sessionId,
+        connectedAt: Date.now(),
+      };
+
+      connections.get(sessionId)!.add(connection);
 
       console.log(
-        `Client disconnected from session ${sessionId}, remaining connections: ${this.getConnectionCount(sessionId)}`
+        `Client connected to session ${sessionId}, total connections: ${manager.getConnectionCount(sessionId)}`
       );
-    }
-  }
 
-  broadcast(sessionId: string, event: ServerMessage): void {
-    const clients = this.connections.get(sessionId);
-    if (!clients) return;
+      return connection;
+    },
 
-    const message = JSON.stringify(event);
-    const deadConnections: Connection[] = [];
+    unregister: (sessionId: string, connection: Connection) => {
+      const clients = connections.get(sessionId);
+      if (clients) {
+        clients.delete(connection);
 
-    clients.forEach((connection) => {
-      if (connection.ws.readyState === 1) {
-        // OPEN
-        try {
-          connection.ws.send(message);
-        } catch (error) {
-          console.error('Failed to send message:', error);
-          deadConnections.push(connection);
+        if (clients.size === 0) {
+          connections.delete(sessionId);
         }
-      } else {
-        deadConnections.push(connection);
+
+        console.log(
+          `Client disconnected from session ${sessionId}, remaining connections: ${manager.getConnectionCount(sessionId)}`
+        );
       }
-    });
+    },
 
-    deadConnections.forEach((conn) => this.unregister(sessionId, conn));
-  }
+    broadcast: (sessionId: string, event: ServerMessage) => {
+      const clients = connections.get(sessionId);
+      if (!clients) return;
 
-  hasConnections(sessionId: string): boolean {
-    const clients = this.connections.get(sessionId);
-    return clients ? clients.size > 0 : false;
-  }
+      const message = JSON.stringify(event);
+      const deadConnections: Connection[] = [];
 
-  getConnectionCount(sessionId: string): number {
-    const clients = this.connections.get(sessionId);
-    return clients ? clients.size : 0;
-  }
-
-  getActiveSessions(): string[] {
-    return Array.from(this.connections.keys());
-  }
-
-  closeAll(): void {
-    for (const [sessionId, clients] of this.connections) {
       clients.forEach((connection) => {
         if (connection.ws.readyState === 1) {
-          connection.ws.close(1000, 'Server shutting down');
+          // OPEN
+          try {
+            connection.ws.send(message);
+          } catch (error) {
+            console.error('Failed to send message:', error);
+            deadConnections.push(connection);
+          }
+        } else {
+          deadConnections.push(connection);
         }
       });
-    }
-    this.connections.clear();
-  }
-}
+
+      deadConnections.forEach((conn) => manager.unregister(sessionId, conn));
+    },
+
+    hasConnections: (sessionId: string) => {
+      const clients = connections.get(sessionId);
+      return clients ? clients.size > 0 : false;
+    },
+
+    getConnectionCount: (sessionId: string) => {
+      const clients = connections.get(sessionId);
+      return clients ? clients.size : 0;
+    },
+
+    getActiveSessions: () => {
+      return Array.from(connections.keys());
+    },
+
+    closeAll: () => {
+      for (const [sessionId, clients] of connections) {
+        clients.forEach((connection) => {
+          if (connection.ws.readyState === 1) {
+            connection.ws.close(1000, 'Server shutting down');
+          }
+        });
+      }
+      connections.clear();
+    },
+  };
+
+  return manager;
+};

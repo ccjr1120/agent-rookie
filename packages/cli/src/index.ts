@@ -1,9 +1,9 @@
 #!/usr/bin/env bun
 
 import { Command } from 'commander';
-import { ServerLauncher } from './server-launcher.js';
-import { ServerClient } from './client.js';
-import { ConfigManager } from '@agent-rookie/core';
+import { createServerLauncher } from './server-launcher.js';
+import { createServerClient } from './client.js';
+import { createConfigManager } from '@agent-rookie/core';
 import chalk from 'chalk';
 
 const program = new Command();
@@ -17,10 +17,10 @@ program
   .option('-c, --continue', '继续上次会话')
   .option('--session <id>', '指定会话 ID')
   .action(async (options) => {
-    const configManager = new ConfigManager();
+    const configManager = createConfigManager();
     const config = configManager.get();
     const serverUrl = options.server || config.server.url;
-    const launcher = new ServerLauncher(serverUrl);
+    const launcher = createServerLauncher(serverUrl);
 
     const isRunning = await launcher.isServerRunning();
 
@@ -63,7 +63,7 @@ program
       }
     }
 
-    const client = new ServerClient(serverUrl, sessionId);
+    const client = createServerClient(serverUrl, sessionId);
 
     try {
       await client.connect();

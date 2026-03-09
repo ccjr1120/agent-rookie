@@ -41,70 +41,74 @@ const DEFAULT_CONFIG: AppConfig = {
   },
 };
 
-export class ConfigManager {
-  private config: AppConfig;
-
-  constructor() {
-    this.ensureConfigDir();
-    this.config = this.loadConfig();
+// Helper functions
+const ensureConfigDir = (): void => {
+  if (!existsSync(CONFIG_DIR)) {
+    mkdirSync(CONFIG_DIR, { recursive: true });
   }
 
-  private ensureConfigDir(): void {
-    if (!existsSync(CONFIG_DIR)) {
-      mkdirSync(CONFIG_DIR, { recursive: true });
-    }
-
-    const logsDir = join(CONFIG_DIR, 'logs');
-    if (!existsSync(logsDir)) {
-      mkdirSync(logsDir, { recursive: true });
-    }
-
-    const sessionsDir = join(CONFIG_DIR, 'sessions');
-    if (!existsSync(sessionsDir)) {
-      mkdirSync(sessionsDir, { recursive: true });
-    }
+  const logsDir = join(CONFIG_DIR, 'logs');
+  if (!existsSync(logsDir)) {
+    mkdirSync(logsDir, { recursive: true });
   }
 
-  private loadConfig(): AppConfig {
-    if (!existsSync(CONFIG_FILE)) {
-      this.saveConfig(DEFAULT_CONFIG);
-      return DEFAULT_CONFIG;
-    }
+  const sessionsDir = join(CONFIG_DIR, 'sessions');
+  if (!existsSync(sessionsDir)) {
+    mkdirSync(sessionsDir, { recursive: true });
+  }
+};
 
-    try {
-      const data = readFileSync(CONFIG_FILE, 'utf-8');
-      return { ...DEFAULT_CONFIG, ...JSON.parse(data) };
-    } catch (error) {
-      console.error('Failed to load config, using defaults:', error);
-      return DEFAULT_CONFIG;
-    }
+const saveConfigToFile = (config: AppConfig): void => {
+  writeFileSync(CONFIG_FILE, JSON.stringify(config, null, 2));
+};
+
+const loadConfigFromFile = (): AppConfig => {
+  if (!existsSync(CONFIG_FILE)) {
+    saveConfigToFile(DEFAULT_CONFIG);
+    return DEFAULT_CONFIG;
   }
 
-  private saveConfig(config: AppConfig): void {
-    writeFileSync(CONFIG_FILE, JSON.stringify(config, null, 2));
+  try {
+    const data = readFileSync(CONFIG_FILE, 'utf-8');
+    return { ...DEFAULT_CONFIG, ...JSON.parse(data) };
+  } catch (error) {
+    console.error('Failed to load config, using defaults:', error);
+    return DEFAULT_CONFIG;
   }
+};
 
-  get(): AppConfig {
-    return this.config;
-  }
-
-  set(updates: Partial<AppConfig>): void {
-    this.config = { ...this.config, ...updates };
-    this.saveConfig(this.config);
-  }
-
-  getApiKey(provider: string): string | undefined {
-    return this.config.apiKeys[provider];
-  }
-
-  setApiKey(provider: string, key: string): void {
-    this.config.apiKeys[provider] = key;
-    this.saveConfig(this.config);
-  }
-
-  static getConfigDir(): string {
-    return CONFIG_DIR;
-  }
+// Public API type
+export interface ConfigManager {
+  get: () => AppConfig;
+  set: (updates: Partial<AppConfig>) => void;
+  getApiKey: (provider: string) => string | undefined;
+  setApiKey: (provider: string, key: string) => void;
 }
 
-export const configManager = new ConfigManager();
+// Factory function
+export const createConfigManager = (): ConfigManager => {
+  ensureConfigDir();
+  let config = loadConfigFromFile();
+
+  return {
+    get: () => config,
+
+    set: (updates: Partial<AppConfig>) => {
+      config = { ...config, ...updates };
+      saveConfigToFile(config);
+    },
+
+    getApiKey: (provider: string) => config.apiKeys[provider],
+
+    setApiKey: (provider: string, key: string) => {
+      config.apiKeys[provider] = key;
+      saveConfigToFile(config);
+    },
+  };
+};
+
+// Utility function
+export const getConfigDir = (): string => CONFIG_DIR;
+
+// Singleton instance
+export const configManager = createConfigManager();

@@ -1,1 +1,6 @@
-export { ConfigManager, configManager } from './settings.js';
+export {
+  createConfigManager,
+  getConfigDir,
+  configManager,
+  type ConfigManager,
+} from './settings.js';

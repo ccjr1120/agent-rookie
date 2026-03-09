@@ -1,2 +1,2 @@
-export { SessionStorage } from './storage.js';
-export { SessionManager } from './manager.js';
+export { createSessionStorage, type SessionStorage } from './storage.js';
+export { createSessionManager, type SessionManager } from './manager.js';

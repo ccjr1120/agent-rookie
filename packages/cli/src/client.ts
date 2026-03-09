@@ -1,124 +1,135 @@
 import WebSocket from 'ws';
 import type { ServerMessage, ClientMessage } from '@agent-rookie/core';
 
-export class ServerClient {
-  private ws: WebSocket | null = null;
-  private eventHandlers = new Map<string, Set<(event: any) => void>>();
-  private reconnectAttempts = 0;
-  private maxReconnectAttempts = 5;
-  private reconnectDelay = 1000;
-  private isConnected = false;
-  private connectionPromise: Promise<void> | null = null;
+// Public API type
+export interface ServerClient {
+  connect: () => Promise<void>;
+  prompt: (content: string) => Promise<void>;
+  abort: () => void;
+  on: (eventType: string, handler: (event: any) => void) => void;
+  off: (eventType: string, handler: (event: any) => void) => void;
+  disconnect: () => void;
+  waitForConnection: () => Promise<void>;
+}
 
-  constructor(
-    private serverUrl: string,
-    private sessionId: string
-  ) {}
+// Factory function
+export const createServerClient = (serverUrl: string, sessionId: string): ServerClient => {
+  let ws: WebSocket | null = null;
+  const eventHandlers = new Map<string, Set<(event: any) => void>>();
+  let reconnectAttempts = 0;
+  const maxReconnectAttempts = 5;
+  const reconnectDelay = 1000;
+  let isConnected = false;
+  let connectionPromise: Promise<void> | null = null;
 
-  async connect(): Promise<void> {
-    if (this.connectionPromise) {
-      return this.connectionPromise;
+  const emit = (eventType: string, event: any): void => {
+    const handlers = eventHandlers.get(eventType);
+    if (handlers) {
+      handlers.forEach((handler) => handler(event));
     }
+  };
 
-    this.connectionPromise = new Promise((resolve, reject) => {
-      const wsUrl = this.serverUrl.replace('http://', 'ws://').replace('https://', 'wss://');
-      this.ws = new WebSocket(`${wsUrl}/ws/${this.sessionId}`);
-
-      this.ws.on('open', () => {
-        this.isConnected = true;
-        this.reconnectAttempts = 0;
-        resolve();
-      });
-
-      this.ws.on('message', (data) => {
-        try {
-          const event = JSON.parse(data.toString());
-          this.emit(event.type, event);
-        } catch (error) {
-          console.error('Failed to parse message:', error);
-        }
-      });
-
-      this.ws.on('error', (error) => {
-        console.error('WebSocket error:', error);
-        if (!this.isConnected) {
-          reject(error);
-        }
-      });
-
-      this.ws.on('close', () => {
-        this.isConnected = false;
-        this.connectionPromise = null;
-        this.attemptReconnect();
-      });
-    });
-
-    return this.connectionPromise;
-  }
-
-  private attemptReconnect(): void {
-    if (this.reconnectAttempts >= this.maxReconnectAttempts) {
+  const attemptReconnect = (): void => {
+    if (reconnectAttempts >= maxReconnectAttempts) {
       console.error('Max reconnection attempts reached');
       return;
     }
 
-    this.reconnectAttempts++;
-    console.log(`Attempting to reconnect (${this.reconnectAttempts}/${this.maxReconnectAttempts})...`);
+    reconnectAttempts++;
+    console.log(`Attempting to reconnect (${reconnectAttempts}/${maxReconnectAttempts})...`);
 
     setTimeout(() => {
-      this.connect().catch((error) => {
+      client.connect().catch((error) => {
         console.error('Reconnection failed:', error);
       });
-    }, this.reconnectDelay * this.reconnectAttempts);
-  }
+    }, reconnectDelay * reconnectAttempts);
+  };
 
-  async prompt(content: string): Promise<void> {
-    if (!this.ws || !this.isConnected) {
-      throw new Error('Not connected to server');
-    }
+  const client: ServerClient = {
+    connect: async () => {
+      if (connectionPromise) {
+        return connectionPromise;
+      }
 
-    const message: ClientMessage = { type: 'prompt', content };
-    this.ws.send(JSON.stringify(message));
-  }
+      connectionPromise = new Promise((resolve, reject) => {
+        const wsUrl = serverUrl.replace('http://', 'ws://').replace('https://', 'wss://');
+        ws = new WebSocket(`${wsUrl}/ws/${sessionId}`);
 
-  abort(): void {
-    if (!this.ws || !this.isConnected) return;
+        ws.on('open', () => {
+          isConnected = true;
+          reconnectAttempts = 0;
+          resolve();
+        });
 
-    const message: ClientMessage = { type: 'abort' };
-    this.ws.send(JSON.stringify(message));
-  }
+        ws.on('message', (data) => {
+          try {
+            const event = JSON.parse(data.toString());
+            emit(event.type, event);
+          } catch (error) {
+            console.error('Failed to parse message:', error);
+          }
+        });
 
-  on(eventType: string, handler: (event: any) => void): void {
-    if (!this.eventHandlers.has(eventType)) {
-      this.eventHandlers.set(eventType, new Set());
-    }
-    this.eventHandlers.get(eventType)!.add(handler);
-  }
+        ws.on('error', (error) => {
+          console.error('WebSocket error:', error);
+          if (!isConnected) {
+            reject(error);
+          }
+        });
 
-  off(eventType: string, handler: (event: any) => void): void {
-    const handlers = this.eventHandlers.get(eventType);
-    if (handlers) {
-      handlers.delete(handler);
-    }
-  }
+        ws.on('close', () => {
+          isConnected = false;
+          connectionPromise = null;
+          attemptReconnect();
+        });
+      });
 
-  private emit(eventType: string, event: any): void {
-    const handlers = this.eventHandlers.get(eventType);
-    if (handlers) {
-      handlers.forEach((handler) => handler(event));
-    }
-  }
+      return connectionPromise;
+    },
 
-  disconnect(): void {
-    if (this.ws) {
-      this.ws.close();
-      this.ws = null;
-    }
-    this.isConnected = false;
-    this.connectionPromise = null;
-  }
+    prompt: async (content: string) => {
+      if (!ws || !isConnected) {
+        throw new Error('Not connected to server');
+      }
 
-  waitForConnection(): Promise<void> {
-    return this.connectionPromise || Promise.resolve();
-  }
-}
+      const message: ClientMessage = { type: 'prompt', content };
+      ws.send(JSON.stringify(message));
+    },
+
+    abort: () => {
+      if (!ws || !isConnected) return;
+
+      const message: ClientMessage = { type: 'abort' };
+      ws.send(JSON.stringify(message));
+    },
+
+    on: (eventType: string, handler: (event: any) => void) => {
+      if (!eventHandlers.has(eventType)) {
+        eventHandlers.set(eventType, new Set());
+      }
+      eventHandlers.get(eventType)!.add(handler);
+    },
+
+    off: (eventType: string, handler: (event: any) => void) => {
+      const handlers = eventHandlers.get(eventType);
+      if (handlers) {
+        handlers.delete(handler);
+      }
+    },
+
+    disconnect: () => {
+      if (ws) {
+        ws.close();
+        ws = null;
+      }
+      isConnected = false;
+      connectionPromise = null;
+    },
+
+    waitForConnection: () => {
+      return connectionPromise || Promise.resolve();
+    },
+  };
+
+  return client;
+};

@@ -4,11 +4,11 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { serve } from '@hono/node-server';
 import { createNodeWebSocket } from '@hono/node-ws';
-import { AgentManager } from './agent-manager.js';
-import { WebSocketManager } from './ws-manager.js';
+import { createAgentManager } from './agent-manager.js';
+import { createWebSocketManager } from './ws-manager.js';
 import type { ClientMessage, ServerMessage } from './types.js';
 import pino from 'pino';
-import { ConfigManager } from '@agent-rookie/core';
+import { createConfigManager } from '@agent-rookie/core';
 
 const logger = pino({
   level: 'info',
@@ -23,9 +23,9 @@ const logger = pino({
 const app = new Hono();
 const { injectWebSocket, upgradeWebSocket } = createNodeWebSocket({ app });
 
-const agentManager = new AgentManager();
-const wsManager = new WebSocketManager();
-const configManager = new ConfigManager();
+const agentManager = createAgentManager();
+const wsManager = createWebSocketManager();
+const configManager = createConfigManager();
 
 app.use('/*', cors());
 
